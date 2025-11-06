@@ -4,60 +4,89 @@ import { Link } from "react-router-dom";
 import { storeContext } from "../Store/Store";
 
 export default function Home() {
-  const [menClothes, setMenClothes] = useState([]);
-  const [womenClothes, setWomenClothes] = useState([]);
-  const [jewelery, setJewelery] = useState([]);
-  const [electronics, setElectronics] = useState([]);
+  const ctx = useContext(storeContext) || {};
+  const receiveProduct = ctx.receiveProduct || (() => {}); // safe fallback
 
-  const { receiveProduct } = useContext(storeContext) ?? {
-    receiveProduct: () => {},
-  };
+  const [data, setData] = useState({
+    men: [],
+    women: [],
+    jewelery: [],
+    electronics: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
 
-  async function getData(cat, setData) {
-    try {
-      const url = `https://fakestoreapi.com/products/category/${encodeURIComponent(
-        cat
-      )}`;
-      const { data } = await axios.get(url);
-      setData(Array.isArray(data) ? data : []);
-    } catch (e) {
-      console.warn(`Failed to fetch ${cat}:`, e);
-      setData([]);
+  useEffect(() => {
+    let alive = true;
+
+    async function fetchAll() {
+      try {
+        setLoading(true);
+        const cats = [
+          "men's clothing",
+          "women's clothing",
+          "jewelery",
+          "electronics",
+        ];
+
+        const urls = cats.map(
+          (c) =>
+            `https://fakestoreapi.com/products/category/${encodeURIComponent(
+              c
+            )}`
+        );
+
+        const res = await Promise.all(urls.map((u) => axios.get(u)));
+        if (!alive) return;
+
+        setData({
+          men: Array.isArray(res[0]?.data) ? res[0].data : [],
+          women: Array.isArray(res[1]?.data) ? res[1].data : [],
+          jewelery: Array.isArray(res[2]?.data) ? res[2].data : [],
+          electronics: Array.isArray(res[3]?.data) ? res[3].data : [],
+        });
+        setErr("");
+      } catch (e) {
+        setErr("Failed to load products. Please try again.");
+      } finally {
+        if (alive) setLoading(false);
+      }
     }
-  }
 
-  function showData(arr) {
-    return (arr ?? []).map((obj) => {
-      const hasRating = Number.isFinite(obj?.rating?.rate);
-      const priceText =
-        typeof obj?.price === "number"
-          ? `${obj.price.toFixed(2)}$`
-          : `${obj?.price ?? ""}$`;
+    fetchAll();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
+  function Grid({ items }) {
+    return (items ?? []).map((p) => {
+      const hasRating = Number.isFinite(p?.rating?.rate);
+      const price =
+        typeof p?.price === "number"
+          ? `${p.price.toFixed(2)}$`
+          : `${p?.price ?? ""}$`;
       return (
-        <div key={obj.id} className="col-lg-2">
+        <div key={p.id} className="col-lg-2 col-md-3 col-sm-4 col-6 mb-3">
           <div className="position-relative h-100">
-            <Link to={`/productDetails/${obj.id}`}>
+            <Link to={`/productDetails/${p.id}`}>
               <img
                 className="w-100"
-                src={obj?.image || "/placeholder-product.png"}
-                alt={obj?.title || "Product"}
+                src={p?.image || "/placeholder-product.png"}
+                alt={p?.title || "Product"}
               />
             </Link>
-
-            <p className="mt-2">{obj?.title || "Untitled product"}</p>
-            <p>{priceText}</p>
-
+            <p className="mt-2">{p?.title || "Untitled product"}</p>
+            <p>{price}</p>
             <button
-              onClick={() => receiveProduct?.(obj)}
+              onClick={() => receiveProduct(p)}
               className="btn btn-outline-info"
             >
               Buy now
             </button>
-
             {hasRating && (
               <div className="position-absolute top-0 end-0 bg-danger text-white fs-6 px-2 py-1">
-                {obj.rating.rate}
+                {p.rating.rate}
               </div>
             )}
           </div>
@@ -66,60 +95,69 @@ export default function Home() {
     });
   }
 
-  useEffect(() => {
-    getData("men's clothing", setMenClothes);
-    getData("women's clothing", setWomenClothes);
-    getData("jewelery", setJewelery);
-    getData("electronics", setElectronics);
-  }, []);
+  if (loading) {
+    return (
+      <div className="container margo">
+        <p className="py-5 text-center">Loading products…</p>
+      </div>
+    );
+  }
+
+  if (err) {
+    return (
+      <div className="container margo">
+        <p className="py-5 text-center text-danger">{err}</p>
+      </div>
+    );
+  }
 
   return (
-    <>
-      <div className="container margo">
-        {/* Row 1: Men / Women */}
-        <div className="row g-2">
-          <div className="col-lg-4">
-            <div>
-              <h1>
-                Trending <br /> Men&apos;s Clothing <br /> to buy
-              </h1>
-            </div>
-          </div>
-
-          {menClothes.length > 0 ? showData(menClothes) : null}
-
-          <div className="col-lg-4">
-            <div>
-              <h1>
-                Trending <br /> Women&apos;s Clothing <br /> to buy
-              </h1>
-            </div>
-          </div>
-
-          {womenClothes.length > 0 ? showData(womenClothes) : null}
+    <div className="container margo">
+      <div className="row g-2 align-items-start">
+        <div className="col-lg-4">
+          <h1>
+            Trending
+            <br />
+            Men&apos;s Clothing
+            <br />
+            to buy
+          </h1>
         </div>
-
-        {/* Row 2: Jewelery / Electronics */}
-        <div className="row gy-3">
-          <div className="col-lg-4 mt-5">
-            <div>
-              <h1>
-                Trending <br /> Jewelery <br /> to buy
-              </h1>
-            </div>
-          </div>
-          {jewelery.length > 0 ? showData(jewelery) : null}
-
-          <div className="col-lg-4 mt-5">
-            <div>
-              <h1>
-                Trending <br /> Electronics <br /> to buy
-              </h1>
-            </div>
-          </div>
-          {electronics.length > 0 ? showData(electronics) : null}
+        <Grid items={data.men} />
+        <div className="col-lg-4">
+          <h1>
+            Trending
+            <br />
+            Women&apos;s Clothing
+            <br />
+            to buy
+          </h1>
         </div>
+        <Grid items={data.women} />
       </div>
-    </>
+
+      <div className="row gy-3 mt-5 align-items-start">
+        <div className="col-lg-4">
+          <h1>
+            Trending
+            <br />
+            Jewelery
+            <br />
+            to buy
+          </h1>
+        </div>
+        <Grid items={data.jewelery} />
+        <div className="col-lg-4 mt-4 mt-lg-0">
+          <h1>
+            Trending
+            <br />
+            Electronics
+            <br />
+            to buy
+          </h1>
+        </div>
+        <Grid items={data.electronics} />
+      </div>
+    </div>
   );
 }
